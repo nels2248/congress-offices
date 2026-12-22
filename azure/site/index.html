@@ -72,7 +72,6 @@ const $ = id => document.getElementById(id);
 const seat = p => p.chamber === 'Senate' ? `Senator, ${p.state}` : `Rep., ${p.state}-${p.district === 0 ? 'At-large' : p.district}`;
 
 const map = L.map('map', {preferCanvas: true}).setView([39, -96], 4);
-map.createPane('districts').style.zIndex = 350;     // under the office markers
 const street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap contributors'}).addTo(map);
 const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const satellite = L.layerGroup([
@@ -138,14 +137,13 @@ $('list').addEventListener('click', e => {
 $('state').addEventListener('change', () => render(true));
 $('q').addEventListener('change', () => render(true));
 ['pDemocrat', 'pRepublican', 'pIndependent', 'cHouse', 'cSenate'].forEach(id => $(id).addEventListener('change', () => render(false)));
-$('cDistricts').addEventListener('change', e => { if (districtLayer) e.target.checked ? districtLayer.addTo(map) : districtLayer.remove(); });
+$('cDistricts').addEventListener('change', e => { if (districtLayer) e.target.checked ? districtLayer.addTo(map).bringToBack() : districtLayer.remove(); });
 
 // district boundaries, shaded by the party of the current representative
 function addDistricts(gj) {
   const label = p => `${p.state}-${p.district === 0 ? 'At-large' : p.district}`;
   districtLayer = L.geoJSON(gj, {
-    pane: 'districts',
-    renderer: L.svg({pane: 'districts'}),
+    // same canvas as the House dots, so clicks reach whichever shape is under the cursor
     style: f => ({color: COLORS[f.properties.party] || '#888', weight: 2, opacity: .85,
                   fillColor: COLORS[f.properties.party] || '#bbb', fillOpacity: .1}),
     onEachFeature: (f, lyr) => {
@@ -156,7 +154,7 @@ function addDistricts(gj) {
       lyr.on('mouseout', () => districtLayer.resetStyle(lyr));
     }
   });
-  if ($('cDistricts').checked) districtLayer.addTo(map);
+  if ($('cDistricts').checked) districtLayer.addTo(map).bringToBack();   // keep districts under the dots
 }
 map.on('moveend', list);
 map.on('zoomend', () => { if ((map.getZoom() >= BADGE_ZOOM) !== badgeMode) render(false); });
