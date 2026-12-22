@@ -1,0 +1,5 @@
+site/meta.json
+__pycache__/
+.venv/
+local.settings.json
+.python_packages/

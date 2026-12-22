@@ -1,0 +1,60 @@
+name: Nightly build
+
+on:
+  schedule:
+    - cron: "17 8 * * *"      # 08:17 UTC daily = 2:17 AM Central (3:17 in summer). Off the hour: less queueing.
+  workflow_dispatch:           # "Run workflow" button on the Actions tab
+  push:
+    branches: [main]           # redeploy when you change the page
+
+permissions:
+  contents: write              # commit updated data back to the repo
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - run: python build.py
+
+      - name: Commit data if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/offices.geojson
+          if git diff --cached --quiet; then
+            echo "No office changes today"
+          else
+            git commit -m "Update district offices $(date -u +%F)"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
