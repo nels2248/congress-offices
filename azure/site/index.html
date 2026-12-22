@@ -58,7 +58,7 @@ a{color:var(--teal)}
   <div id="map" role="region" aria-label="Map of district offices"></div>
   <aside><h2 id="lh">Offices in view</h2><p id="lp"></p><ul id="list"></ul></aside>
 </main>
-<footer>Offices: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Districts: U.S. Census Bureau 2024 cartographic boundaries, 119th Congress. Dots are House offices, diamonds are Senate offices. Map tiles © OpenStreetMap contributors.</footer>
+<footer>Offices: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Districts: U.S. Census Bureau 2024 cartographic boundaries, 119th Congress. Dots are House offices, diamonds are Senate offices. Map tiles © OpenStreetMap contributors; satellite imagery © Esri.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -70,7 +70,13 @@ const seat = p => p.chamber === 'Senate' ? `Senator, ${p.state}` : `Rep., ${p.st
 
 const map = L.map('map', {preferCanvas: true}).setView([39, -96], 4);
 map.createPane('districts').style.zIndex = 350;     // under the office markers
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap contributors'}).addTo(map);
+const street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap contributors'}).addTo(map);
+const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const satellite = L.layerGroup([
+  L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics'}),
+  L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18})   // place names on top
+]);
+L.control.layers({'Street': street, 'Satellite': satellite}, null, {position: 'topright'}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 let all = [], districtLayer = null;
 const senIcon = color => L.divIcon({className: '', iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -6],
@@ -124,13 +130,13 @@ function addDistricts(gj) {
   districtLayer = L.geoJSON(gj, {
     pane: 'districts',
     renderer: L.svg({pane: 'districts'}),
-    style: f => ({color: COLORS[f.properties.party] || '#888', weight: 1, opacity: .6,
+    style: f => ({color: COLORS[f.properties.party] || '#888', weight: 2, opacity: .85,
                   fillColor: COLORS[f.properties.party] || '#bbb', fillOpacity: .1}),
     onEachFeature: (f, lyr) => {
       const p = f.properties;
       lyr.bindPopup(`<strong>${esc(label(p))}</strong><br>${p.name ? esc(p.name) + ' · ' + esc(p.party) : 'Vacant'}`);
       lyr.bindTooltip(esc(label(p)), {sticky: true, direction: 'top', opacity: .9});
-      lyr.on('mouseover', () => lyr.setStyle({weight: 2.5, opacity: 1, fillOpacity: .22}));
+      lyr.on('mouseover', () => lyr.setStyle({weight: 4, opacity: 1, fillOpacity: .22}));
       lyr.on('mouseout', () => districtLayer.resetStyle(lyr));
     }
   });
