@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Congressional district offices</title>
-<meta name="description" content="Map of every district office for current members of the U.S. House and Senate, updated nightly.">
+<meta name="description" content="Map of every district office and congressional district boundary for current members of the U.S. House and Senate, updated nightly.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
 <style>
@@ -20,6 +20,8 @@ h1{font-size:clamp(24px,3.4vw,40px);line-height:1.05;font-weight:800;margin:0 0 
 .chip{display:flex;gap:6px;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--rule);border-radius:20px;background:var(--panel);font-size:14px;cursor:pointer}
 .chip input{min-height:0;width:16px;height:16px;accent-color:var(--teal)}
 .dot{width:10px;height:10px;border-radius:50%}
+.dia{width:9px;height:9px;transform:rotate(45deg);display:inline-block}
+.sen-ico{width:12px;height:12px;transform:rotate(45deg);border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:480px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto}}
 #map{height:100%;min-height:420px}
@@ -48,12 +50,15 @@ a{color:var(--teal)}
   <label class="chip"><input type="checkbox" id="pDemocrat" checked><span class="dot" style="background:#2a62c9"></span>Democrat</label>
   <label class="chip"><input type="checkbox" id="pRepublican" checked><span class="dot" style="background:#c8322b"></span>Republican</label>
   <label class="chip"><input type="checkbox" id="pIndependent" checked><span class="dot" style="background:#7b4fb3"></span>Independent</label>
+  <label class="chip"><input type="checkbox" id="cHouse" checked><span class="dot" style="background:var(--quiet)"></span>House offices</label>
+  <label class="chip"><input type="checkbox" id="cSenate" checked><span class="dia" style="background:var(--quiet)"></span>Senate offices</label>
+  <label class="chip"><input type="checkbox" id="cDistricts" checked>Districts</label>
 </div>
 <main>
   <div id="map" role="region" aria-label="Map of district offices"></div>
   <aside><h2 id="lh">Offices in view</h2><p id="lp"></p><ul id="list"></ul></aside>
 </main>
-<footer>Data: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Map tiles © OpenStreetMap contributors.</footer>
+<footer>Offices: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Districts: U.S. Census Bureau 2024 cartographic boundaries, 119th Congress. Dots are House offices, diamonds are Senate offices. Map tiles © OpenStreetMap contributors.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -64,9 +69,12 @@ const $ = id => document.getElementById(id);
 const seat = p => p.chamber === 'Senate' ? `Senator, ${p.state}` : `Rep., ${p.state}-${p.district === 0 ? 'At-large' : p.district}`;
 
 const map = L.map('map', {preferCanvas: true}).setView([39, -96], 4);
+map.createPane('districts').style.zIndex = 350;     // under the office markers
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap contributors'}).addTo(map);
 const layer = L.layerGroup().addTo(map);
-let all = [];
+let all = [], districtLayer = null;
+const senIcon = color => L.divIcon({className: '', iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -6],
+  html: `<div class="sen-ico" style="background:${color}"></div>`});
 
 function popup(p) {
   const street = [p.building, p.address, p.suite].filter(Boolean).map(esc).join('<br>');
@@ -75,14 +83,19 @@ function popup(p) {
 
 function filtered() {
   const st = $('state').value, q = $('q').value.trim().toLowerCase();
-  return all.filter(f => (!st || f.p.state === st) && $('p' + f.p.party)?.checked !== false && (!q || f.p.name.toLowerCase().includes(q)));
+  return all.filter(f => (!st || f.p.state === st) && $('p' + f.p.party)?.checked !== false && (!q || f.p.name.toLowerCase().includes(q))
+    && $(f.p.chamber === 'Senate' ? 'cSenate' : 'cHouse').checked);
 }
 
 function render(fitTo) {
   layer.clearLayers();
   const rows = filtered();
   for (const f of rows) {
-    f.marker = L.circleMarker(f.ll, {radius: 6, weight: 1, color: '#fff', fillOpacity: .9, fillColor: COLORS[f.p.party] || '#666'}).bindPopup(popup(f.p));
+    const color = COLORS[f.p.party] || '#666';
+    f.marker = (f.p.chamber === 'Senate'
+      ? L.marker(f.ll, {icon: senIcon(color), keyboard: false, title: f.p.name})        // senators: diamonds
+      : L.circleMarker(f.ll, {radius: 6, weight: 1, color: '#fff', fillOpacity: .9, fillColor: color})   // House: dots
+    ).bindPopup(popup(f.p));
     f.marker.addTo(layer);
   }
   if (fitTo && rows.length) map.fitBounds(L.latLngBounds(rows.map(f => f.ll)), {padding: [30, 30], maxZoom: 9});
@@ -92,7 +105,7 @@ function render(fitTo) {
 function list() {
   const b = map.getBounds(), rows = filtered().filter(f => b.contains(f.ll)).sort((a, z) => a.p.name.localeCompare(z.p.name) || a.p.city.localeCompare(z.p.city));
   $('lp').textContent = `${rows.length} offices · zoom or filter to narrow the list`;
-  $('list').innerHTML = rows.slice(0, 300).map((f, i) => `<li data-i="${all.indexOf(f)}"><b>${esc(f.p.name)}</b><small>${esc(seat(f.p))} · ${esc(f.p.city)}${f.p.phone ? ' · ' + esc(f.p.phone) : ''}</small></li>`).join('')
+  $('list').innerHTML = rows.slice(0, 300).map((f, i) => `<li data-i="${all.indexOf(f)}"><span class="${f.p.chamber === 'Senate' ? 'dia' : 'dot'}" style="display:inline-block;margin-right:7px;background:${COLORS[f.p.party] || '#666'}"></span><b>${esc(f.p.name)}</b><small>${esc(seat(f.p))} · ${esc(f.p.city)}${f.p.phone ? ' · ' + esc(f.p.phone) : ''}</small></li>`).join('')
     + (rows.length > 300 ? '<li><small>Showing the first 300. Zoom in for the rest.</small></li>' : '');
 }
 
@@ -102,13 +115,34 @@ $('list').addEventListener('click', e => {
 });
 $('state').addEventListener('change', () => render(true));
 $('q').addEventListener('change', () => render(true));
-['Democrat', 'Republican', 'Independent'].forEach(p => $('p' + p).addEventListener('change', () => render(false)));
+['pDemocrat', 'pRepublican', 'pIndependent', 'cHouse', 'cSenate'].forEach(id => $(id).addEventListener('change', () => render(false)));
+$('cDistricts').addEventListener('change', e => { if (districtLayer) e.target.checked ? districtLayer.addTo(map) : districtLayer.remove(); });
+
+// district boundaries, shaded by the party of the current representative
+function addDistricts(gj) {
+  const label = p => `${p.state}-${p.district === 0 ? 'At-large' : p.district}`;
+  districtLayer = L.geoJSON(gj, {
+    pane: 'districts',
+    renderer: L.svg({pane: 'districts'}),
+    style: f => ({color: COLORS[f.properties.party] || '#888', weight: 1, opacity: .6,
+                  fillColor: COLORS[f.properties.party] || '#bbb', fillOpacity: .1}),
+    onEachFeature: (f, lyr) => {
+      const p = f.properties;
+      lyr.bindPopup(`<strong>${esc(label(p))}</strong><br>${p.name ? esc(p.name) + ' · ' + esc(p.party) : 'Vacant'}`);
+      lyr.bindTooltip(esc(label(p)), {sticky: true, direction: 'top', opacity: .9});
+      lyr.on('mouseover', () => lyr.setStyle({weight: 2.5, opacity: 1, fillOpacity: .22}));
+      lyr.on('mouseout', () => districtLayer.resetStyle(lyr));
+    }
+  });
+  if ($('cDistricts').checked) districtLayer.addTo(map);
+}
 map.on('moveend', list);
 
 // meta.json (GitHub build) or gj.updated (Azure build) holds the run date; either is fine
 const getJson = (url, optional) => fetch(url, {cache: 'no-cache'}).then(r => r.ok ? r.json() : optional ? {} : Promise.reject(new Error(url + ' ' + r.status)));
-Promise.all([getJson('offices.geojson'), getJson('meta.json', true).catch(() => ({}))])
-  .then(([gj, meta]) => {
+Promise.all([getJson('offices.geojson'), getJson('meta.json', true).catch(() => ({})), getJson('districts.geojson', true).catch(() => ({}))])
+  .then(([gj, meta, districts]) => {
+    if (districts.features) addDistricts(districts); else $('cDistricts').closest('label').hidden = true;
     gj.updated = meta.updated || gj.updated;
     all = gj.features.map(f => ({p: f.properties, ll: [f.geometry.coordinates[1], f.geometry.coordinates[0]]}));
     const members = new Set(all.map(f => f.p.name));

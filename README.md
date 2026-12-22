@@ -1,13 +1,16 @@
 # Congressional district offices map
 
-A public map of every district office for current members of the U.S. House and Senate,
-rebuilt every night by GitHub Actions and hosted free on GitHub Pages.
+A public map of every district office for current members of the U.S. House and Senate, plus
+119th Congress district boundaries shaded by the current representative's party. Rebuilt every
+night by GitHub Actions and hosted free on GitHub Pages. House offices are dots; Senate offices
+are diamonds (senators represent whole states, so they have no district).
 
 Data: [unitedstates/congress-legislators](https://github.com/unitedstates/congress-legislators)
 (`legislators-district-offices.yaml` joined to `legislators-current.yaml` on bioguide id).
 
 ```
-build.py                      downloads the data, writes site/offices.geojson + site/meta.json
+build.py                      downloads the data, writes site/offices.geojson, site/districts.geojson, site/meta.json
+data/cd119.geojson            district shapes, downloaded once from the Census Bureau and simplified (cached)
 site/index.html               the page (Leaflet map, filters, office list)
 site/offices.geojson          the data, committed nightly when it changes
 .github/workflows/nightly.yml runs build.py every night and publishes site/ to GitHub Pages
@@ -53,6 +56,19 @@ After that it runs every night at 08:17 UTC with nothing to maintain.
 
 If the download comes back with fewer than 500 offices, `build.py` exits with an error and the
 live site keeps yesterday's data.
+
+## District boundaries
+
+The first build downloads the Census Bureau's 2024 cartographic boundary file for the 119th Congress
+(`cb_2024_us_cd119_500k.zip`, about 8 MB), simplifies it to roughly 300 m detail, and caches it in
+`data/cd119.geojson`. Later builds reuse the cache and only refresh who represents each district,
+so vacancies and special elections show up the next night.
+
+- To re-download the shapes (for example for the 120th Congress), delete `data/cd119.geojson`, change
+  `DISTRICTS_URL` in `build.py`, and run the build.
+- If the Census site is down, the build skips districts and still updates the offices.
+- Several states redrew their maps during 2025-26 for the next election. Members serving now still
+  represent the 119th Congress lines, which is what this map shows.
 
 ## Things to know
 
