@@ -20,8 +20,11 @@ h1{font-size:clamp(24px,3.4vw,40px);line-height:1.05;font-weight:800;margin:0 0 
 .chip{display:flex;gap:6px;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--rule);border-radius:20px;background:var(--panel);font-size:14px;cursor:pointer}
 .chip input{min-height:0;width:16px;height:16px;accent-color:var(--teal)}
 .dot{width:10px;height:10px;border-radius:50%}
-.dia{width:9px;height:9px;transform:rotate(45deg);display:inline-block}
-.sen-ico{width:12px;height:12px;transform:rotate(45deg);border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.dia{width:10px;height:10px;border-radius:2px;display:inline-block}
+.sen-ico{width:12px;height:12px;border-radius:3px;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.badge{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 11px/1 "Libre Franklin",system-ui,sans-serif;
+  border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);letter-spacing:.02em}
+.badge.sen{border-radius:7px}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:480px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto}}
 #map{height:100%;min-height:420px}
@@ -58,7 +61,7 @@ a{color:var(--teal)}
   <div id="map" role="region" aria-label="Map of district offices"></div>
   <aside><h2 id="lh">Offices in view</h2><p id="lp"></p><ul id="list"></ul></aside>
 </main>
-<footer>Offices: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Districts: U.S. Census Bureau 2024 cartographic boundaries, 119th Congress. Dots are House offices, diamonds are Senate offices. Map tiles © OpenStreetMap contributors; satellite imagery © Esri.</footer>
+<footer>Offices: <a href="https://github.com/unitedstates/congress-legislators">unitedstates/congress-legislators</a>, refreshed nightly. Districts: U.S. Census Bureau 2024 cartographic boundaries, 119th Congress. Circles are House offices, squares are Senate offices; zoom in to see members' initials. Map tiles © OpenStreetMap contributors; satellite imagery © Esri.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -81,6 +84,16 @@ const layer = L.layerGroup().addTo(map);
 let all = [], districtLayer = null;
 const senIcon = color => L.divIcon({className: '', iconSize: [12, 12], iconAnchor: [6, 6], popupAnchor: [0, -6],
   html: `<div class="sen-ico" style="background:${color}"></div>`});
+// zoomed in: initials badges (circle = House, rounded square = Senate); zoomed out: small symbols
+const BADGE_ZOOM = 6;
+const SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+const initials = name => {
+  const w = name.replace(/,.*$/, '').split(/\s+/).filter(x => x && !SUFFIX.test(x) && !/^[A-Z]\.$/.test(x));
+  return ((w[0] || '')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
+};
+const badgeIcon = (p, color) => L.divIcon({className: '', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14],
+  html: `<div class="badge${p.chamber === 'Senate' ? ' sen' : ''}" style="background:${color}">${esc(initials(p.name))}</div>`});
+let badgeMode = false;
 
 function popup(p) {
   const street = [p.building, p.address, p.suite].filter(Boolean).map(esc).join('<br>');
@@ -94,13 +107,16 @@ function filtered() {
 }
 
 function render(fitTo) {
+  badgeMode = map.getZoom() >= BADGE_ZOOM;
   layer.clearLayers();
   const rows = filtered();
   for (const f of rows) {
     const color = COLORS[f.p.party] || '#666';
-    f.marker = (f.p.chamber === 'Senate'
-      ? L.marker(f.ll, {icon: senIcon(color), keyboard: false, title: f.p.name})        // senators: diamonds
-      : L.circleMarker(f.ll, {radius: 6, weight: 1, color: '#fff', fillOpacity: .9, fillColor: color})   // House: dots
+    f.marker = (badgeMode
+      ? L.marker(f.ll, {icon: badgeIcon(f.p, color), keyboard: false, title: f.p.name})
+      : f.p.chamber === 'Senate'
+        ? L.marker(f.ll, {icon: senIcon(color), keyboard: false, title: f.p.name})        // senators: squares
+        : L.circleMarker(f.ll, {radius: 6, weight: 1, color: '#fff', fillOpacity: .9, fillColor: color})   // House: dots
     ).bindPopup(popup(f.p));
     f.marker.addTo(layer);
   }
@@ -143,6 +159,7 @@ function addDistricts(gj) {
   if ($('cDistricts').checked) districtLayer.addTo(map);
 }
 map.on('moveend', list);
+map.on('zoomend', () => { if ((map.getZoom() >= BADGE_ZOOM) !== badgeMode) render(false); });
 
 // meta.json (GitHub build) or gj.updated (Azure build) holds the run date; either is fine
 const getJson = (url, optional) => fetch(url, {cache: 'no-cache'}).then(r => r.ok ? r.json() : optional ? {} : Promise.reject(new Error(url + ' ' + r.status)));
